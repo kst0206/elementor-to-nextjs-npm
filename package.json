@@ -36,6 +36,7 @@
   ],
   "scripts": {
     "build": "rm -rf dist && tsc -p tsconfig.build.json && mkdir -p dist/runtime && cp src/runtime/*.txt dist/runtime/ && chmod +x dist/cli.js",
+    "prepare": "npm run build",
     "prepack": "npm run build",
     "convert": "tsx src/cli.ts",
     "sync": "tsx src/cli.ts sync",
