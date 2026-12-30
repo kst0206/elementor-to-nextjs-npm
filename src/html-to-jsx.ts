@@ -81,7 +81,8 @@ const ATTR_MAP: Record<string, string> = {
 const BOOL_ATTRS = new Set([
   "hidden", "disabled", "checked", "open", "required", "multiple",
   "loop", "muted", "controls", "autoPlay", "playsInline", "allowFullScreen",
-  "noValidate", "readOnly", "autoFocus",
+  "noValidate", "readOnly", "autoFocus", "inert", "defer", "async",
+  "reversed", "default", "formNoValidate", "disableRemotePlayback", "itemScope",
 ]);
 
 const NUMERIC_ATTRS = new Set(["tabIndex", "colSpan", "rowSpan", "maxLength", "minLength"]);

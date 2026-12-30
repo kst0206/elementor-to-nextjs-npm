@@ -111,7 +111,7 @@ import { htmlToJsx } from "../src/html-to-jsx.js";
 test("htmlToJsx converts HTML into real React JSX without dangerouslySetInnerHTML", () => {
   const jsx = htmlToJsx(
     `<div class="e-tabs-base" x-data="eTabs1" style="display: none; --e-color: #fff;" data-element_type="e-tabs" data-e-settings="{&quot;default-active-tab&quot;:&quot;t0&quot;}">` +
-    `<button tabindex="0" hidden="true" onclick="evil()">Tab {1}</button>` +
+    `<button tabindex="0" hidden="true" inert onclick="evil()">Tab {1}</button>` +
     `<img src="/assets/a.png" srcset="/assets/a.png 1x" alt="hi">` +
     `<svg viewbox="0 0 10 10"><path fill-rule="evenodd" d="M0 0"></path></svg>` +
     `</div>`,
@@ -123,6 +123,7 @@ test("htmlToJsx converts HTML into real React JSX without dangerouslySetInnerHTM
   assert.match(jsx, /style=\{\{ display: "none", "--e-color": "#fff" \}\}/);
   assert.match(jsx, /tabIndex=\{0\}/);
   assert.match(jsx, /hidden=\{true\}/);
+  assert.match(jsx, /inert=\{true\}/);
   assert.match(jsx, /srcSet="\/assets\/a\.png 1x"/);
   assert.match(jsx, /viewBox="0 0 10 10"/);
   assert.match(jsx, /fillRule="evenodd"/);
