@@ -1,0 +1,14 @@
+"use client";
+
+import { useEffect } from "react";
+import { usePathname } from "next/navigation";
+import { initElementorRuntime } from "../lib/elementor-runtime";
+
+/** Activates captured Elementor widgets (tabs, accordions, counters, carousels…). */
+export default function ExactRuntime() {
+  const pathname = usePathname();
+  useEffect(() => {
+    initElementorRuntime(document);
+  }, [pathname]);
+  return null;
+}

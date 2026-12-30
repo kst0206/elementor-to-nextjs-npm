@@ -1,0 +1,81 @@
+{
+  "kit": {
+    "colors": [
+      { "id": "primary", "title": "Primary", "color": "#ff6600" },
+      { "id": "secondary", "title": "Secondary", "color": "#222222" }
+    ],
+    "fonts": [{ "id": "heading", "title": "Heading", "family": "Poppins" }]
+  },
+  "pages": [
+    {
+      "slug": "home",
+      "title": "Sample Landing",
+      "description": "Converted from Elementor",
+      "elements": [
+        {
+          "id": "abc123", "elType": "container",
+          "settings": {
+            "content_width": "full", "flex_direction": "column", "flex_justify_content": "center",
+            "flex_align_items": "center", "background_background": "classic", "background_color": "#f5f5f5",
+            "padding": { "top": "80", "right": "40", "bottom": "80", "left": "40", "unit": "px", "isLinked": false },
+            "padding_mobile": { "top": "40", "right": "20", "bottom": "40", "left": "20", "unit": "px" },
+            "flex_gap": { "column": "20", "row": "20", "unit": "px" }
+          },
+          "elements": [
+            {
+              "id": "def456", "elType": "widget", "widgetType": "heading",
+              "settings": {
+                "title": "Welcome to Our Website", "header_size": "h1", "align": "center", "title_color": "#222222",
+                "typography_typography": "custom", "typography_font_size": { "size": 48, "unit": "px" },
+                "typography_font_size_tablet": { "size": 36, "unit": "px" },
+                "typography_font_size_mobile": { "size": 28, "unit": "px" },
+                "typography_font_weight": "700"
+              }
+            },
+            {
+              "id": "txt001", "elType": "widget", "widgetType": "text-editor",
+              "settings": { "editor": "<p>We build things.<script>alert(1)</script> <a href=\"javascript:alert(2)\">x</a></p>", "align": "center", "text_color": "#555555" }
+            },
+            {
+              "id": "ghi789", "elType": "widget", "widgetType": "button",
+              "settings": {
+                "text": "Contact Us", "link": { "url": "/contact", "is_external": "" }, "align": "center",
+                "button_text_color": "#ffffff", "background_background": "classic", "background_color": "#ff6600",
+                "border_radius": { "top": "6", "right": "6", "bottom": "6", "left": "6", "unit": "px" }
+              }
+            },
+            { "id": "sp0001", "elType": "widget", "widgetType": "spacer", "settings": { "space": { "size": 30, "unit": "px" } } },
+            { "id": "dv0001", "elType": "widget", "widgetType": "divider", "settings": { "color": "#cccccc", "weight": { "size": 2, "unit": "px" } } },
+            { "id": "sl0001", "elType": "widget", "widgetType": "slides", "settings": {} }
+          ]
+        },
+        {
+          "id": "row001", "elType": "container",
+          "settings": {
+            "content_width": "boxed", "boxed_width": { "size": 1100, "unit": "px" },
+            "flex_direction": "row", "flex_direction_mobile": "column",
+            "padding": { "top": "60", "right": "20", "bottom": "60", "left": "20", "unit": "px" },
+            "flex_gap": { "column": "40", "row": "40", "unit": "px" }
+          },
+          "elements": [
+            { "id": "c1", "elType": "container", "settings": { "width": { "size": 50, "unit": "%" } }, "elements": [
+              { "id": "h2a", "elType": "widget", "widgetType": "heading", "settings": { "title": "About us", "header_size": "h2" } },
+              { "id": "t2a", "elType": "widget", "widgetType": "text-editor", "settings": { "editor": "<p>Text beside an image.</p>" } }
+            ]},
+            { "id": "c2", "elType": "container", "settings": { "width": { "size": 50, "unit": "%" } }, "elements": [
+              { "id": "im1", "elType": "widget", "widgetType": "image", "settings": { "image": { "url": "https://placehold.co/600x400", "alt": "Placeholder" } } }
+            ]}
+          ]
+        }
+      ]
+    },
+    {
+      "slug": "contact", "title": "Contact",
+      "elements": [
+        { "id": "ct1", "elType": "container", "settings": { "padding": { "top": "60", "right": "20", "bottom": "60", "left": "20", "unit": "px" } }, "elements": [
+          { "id": "ct2", "elType": "widget", "widgetType": "heading", "settings": { "title": "Contact", "header_size": "h1" } }
+        ]}
+      ]
+    }
+  ]
+}

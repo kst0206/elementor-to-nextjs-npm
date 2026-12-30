@@ -1,0 +1,26 @@
+# Dependencies
+node_modules/
+
+# Build output & packages
+dist/
+*.tgz
+*.tsbuildinfo
+
+# Local generated outputs
+output/
+.e2n-manifest.json
+
+# Environment & secrets
+.env
+.env.*
+!.env.example
+
+# Logs
+*.log
+npm-debug.log*
+
+# OS & editor files
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

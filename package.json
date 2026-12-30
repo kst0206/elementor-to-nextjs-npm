@@ -1,0 +1,54 @@
+{
+  "name": "elementor-to-nextjs",
+  "version": "0.2.0",
+  "type": "module",
+  "description": "Convert WordPress Elementor websites into standalone Next.js (App Router) React TSX projects",
+  "keywords": [
+    "elementor",
+    "wordpress",
+    "nextjs",
+    "react",
+    "migration",
+    "converter"
+  ],
+  "license": "MIT",
+  "engines": {
+    "node": ">=18"
+  },
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./sync": {
+      "types": "./dist/sync.d.ts",
+      "import": "./dist/sync.js"
+    }
+  },
+  "bin": {
+    "elementor-to-nextjs": "./dist/cli.js"
+  },
+  "files": [
+    "dist",
+    "README.md"
+  ],
+  "scripts": {
+    "build": "rm -rf dist && tsc -p tsconfig.build.json && mkdir -p dist/runtime && cp src/runtime/*.txt dist/runtime/ && chmod +x dist/cli.js",
+    "prepack": "npm run build",
+    "convert": "tsx src/cli.ts",
+    "sync": "tsx src/cli.ts sync",
+    "sample": "tsx src/cli.ts samples/landing.json --out ../output/sample-site",
+    "typecheck": "tsc --noEmit",
+    "test": "tsx --test test/*.test.ts"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "tsx": "^4.19.0",
+    "typescript": "^5.6.0"
+  },
+  "dependencies": {
+    "cheerio": "^1.2.0"
+  }
+}
