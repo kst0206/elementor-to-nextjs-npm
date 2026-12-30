@@ -1,3 +1,4 @@
+#!/usr/bin/env node
 import { readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { normalizeInput, newReport, parseSite } from "./parser.js";
