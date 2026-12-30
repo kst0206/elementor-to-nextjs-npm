@@ -1,3 +1,7 @@
+import { readFileSync } from "node:fs";
+import * as cheerio from "cheerio";
+import { htmlToJsx } from "./html-to-jsx.js";
+
 /**
  * "Exact look" output: instead of translating Elementor settings to new CSS,
  * the rendered page markup and the original stylesheets are packaged into the
@@ -18,6 +22,10 @@ export interface FaithfulSite {
   pages: FaithfulPage[];
   /** Stylesheets in document order: local file under public/ or an external URL. */
   styles: { file?: string; href?: string }[];
+  /** Optional shared header markup extracted into components/Header.tsx. */
+  headerHtml?: string;
+  /** Optional shared footer markup extracted into components/Footer.tsx. */
+  footerHtml?: string;
 }
 
 const q = (v: unknown) => JSON.stringify(String(v ?? ""));
@@ -30,6 +38,71 @@ export function splitBodyClasses(pages: FaithfulPage[]) {
   return { common, perPage: sets.map((s) => s.filter((c) => !common.includes(c))) };
 }
 
+const HEADER_SEL = 'header#site-header, [data-elementor-type="header"], header[role="banner"], header.site-header, body > header';
+const FOOTER_SEL = 'footer#site-footer, [data-elementor-type="footer"], footer[role="contentinfo"], footer.site-footer, body > footer';
+
+const normHtml = (s: string) => s.replace(/\s+/g, " ").trim();
+
+/**
+ * Extracts a shared <header> and <footer> into reusable Next.js components
+ * (components/Header.tsx & components/Footer.tsx) when present across all pages,
+ * removing duplicates from individual page.tsx files.
+ */
+export function extractSharedHeaderFooter(pages: FaithfulPage[]): {
+  headerHtml?: string;
+  footerHtml?: string;
+  pages: FaithfulPage[];
+} {
+  if (!pages.length) return { pages };
+
+  const docs = pages.map((p) => cheerio.load(p.html, null, false));
+  const pickOne = ($: cheerio.CheerioAPI, sel: string) => {
+    for (const part of sel.split(",").map((s) => s.trim())) {
+      const cleanedPart = part.replace(/^body\s*>\s*/, "");
+      const el = part.startsWith("body >")
+        ? $.root().children(cleanedPart).first()
+        : $(cleanedPart).first();
+      if (el.length) return el;
+    }
+    return null;
+  };
+
+  const headers = docs.map(($) => pickOne($, HEADER_SEL));
+  const footers = docs.map(($) => pickOne($, FOOTER_SEL));
+
+  let headerHtml: string | undefined;
+  let footerHtml: string | undefined;
+
+  if (headers.every((h) => h && h.length)) {
+    const htmls = headers.map((h) => cheerio.load("").html(h!));
+    const ref = normHtml(htmls[0]);
+    if (ref && htmls.every((x) => normHtml(x) === ref)) {
+      headerHtml = htmls[0];
+      headers.forEach((h) => h!.remove());
+    }
+  }
+
+  if (footers.every((f) => f && f.length)) {
+    const htmls = footers.map((f) => cheerio.load("").html(f!));
+    const ref = normHtml(htmls[0]);
+    if (ref && htmls.every((x) => normHtml(x) === ref)) {
+      footerHtml = htmls[0];
+      footers.forEach((f) => f!.remove());
+    }
+  }
+
+  return {
+    headerHtml,
+    footerHtml,
+    pages: pages.map((p, i) => ({ ...p, html: docs[i].html().trim() })),
+  };
+}
+
+export function faithfulComponentTsx(name: "Header" | "Footer", html: string): string {
+  const jsxBody = htmlToJsx(html, 2);
+  return `export default function ${name}() {\n  return (\n${jsxBody}\n  );\n}\n`;
+}
+
 export function faithfulLayout(f: FaithfulSite, defaultTitle: string): string {
   const { common } = splitBodyClasses(f.pages);
   const links = f.styles
@@ -37,9 +110,13 @@ export function faithfulLayout(f: FaithfulSite, defaultTitle: string): string {
     .filter((h): h is string => !!h && /^(\/|https:\/\/|http:\/\/)/.test(h))
     .map((h) => `        <link rel="stylesheet" href=${q(h)} />`)
     .join("\n");
+  const headerImport = f.headerHtml ? `import Header from "../components/Header";\n` : "";
+  const footerImport = f.footerHtml ? `import Footer from "../components/Footer";\n` : "";
+  const headerTag = f.headerHtml ? `        <Header />\n` : "";
+  const footerTag = f.footerHtml ? `        <Footer />\n` : "";
   return `import type { Metadata } from "next";
 import ExactRuntime from "../components/ExactRuntime";
-
+${headerImport}${footerImport}
 export const metadata: Metadata = { title: ${q(defaultTitle)} };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
@@ -49,17 +126,14 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
 ${links}
       </head>
       <body className=${q(common.join(" "))}>
-        {children}
-        <ExactRuntime />
+${headerTag}        {children}
+${footerTag}        <ExactRuntime />
       </body>
     </html>
   );
 }
 `;
 }
-
-import { readFileSync } from "node:fs";
-import { htmlToJsx } from "./html-to-jsx.js";
 
 export function faithfulPageTsx(p: FaithfulPage, wrapperClasses: string[]): string {
   const jsxBody = htmlToJsx(p.html, 3);

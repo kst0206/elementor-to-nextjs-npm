@@ -2,7 +2,15 @@ import { mkdir, writeFile, rm } from "node:fs/promises";
 import path from "node:path";
 import type { IRPage, SiteInput } from "./types.js";
 import { generateCss, generatePageTsx } from "./generator.js";
-import { faithfulLayout, faithfulPageTsx, runtimeFiles, splitBodyClasses, type FaithfulSite } from "./faithful.js";
+import {
+  extractSharedHeaderFooter,
+  faithfulComponentTsx,
+  faithfulLayout,
+  faithfulPageTsx,
+  runtimeFiles,
+  splitBodyClasses,
+  type FaithfulSite,
+} from "./faithful.js";
 
 const W = async (root: string, rel: string, content: string | Buffer) => {
   const f = path.join(root, rel);
@@ -68,7 +76,16 @@ export function generateRobotsTxt(siteUrl?: string): string {
 }
 
 export async function writeProject(outDir: string, pages: IRPage[], site: SiteInput, extras: ProjectExtras = {}) {
-  const faithful = extras.faithful && extras.faithful.pages.length ? extras.faithful : undefined;
+  const rawFaithful = extras.faithful && extras.faithful.pages.length ? extras.faithful : undefined;
+  const extracted = rawFaithful ? extractSharedHeaderFooter(rawFaithful.pages) : undefined;
+  const faithful: FaithfulSite | undefined = rawFaithful
+    ? {
+        ...rawFaithful,
+        pages: extracted!.pages,
+        headerHtml: rawFaithful.headerHtml ?? extracted!.headerHtml,
+        footerHtml: rawFaithful.footerHtml ?? extracted!.footerHtml,
+      }
+    : undefined;
   await rm(outDir, { recursive: true, force: true });
   await W(outDir, "package.json", JSON.stringify({
     name: "converted-site", version: "0.1.0", private: true,
@@ -117,6 +134,8 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   }
   if (faithful) {
     for (const [rel, src] of runtimeFiles()) await W(outDir, rel, src);
+    if (faithful.headerHtml) await W(outDir, "components/Header.tsx", faithfulComponentTsx("Header", faithful.headerHtml));
+    if (faithful.footerHtml) await W(outDir, "components/Footer.tsx", faithfulComponentTsx("Footer", faithful.footerHtml));
     const { perPage } = splitBodyClasses(faithful.pages);
     for (const [i, p] of faithful.pages.entries()) {
       const dir = p.slug === "home" ? "app" : `app/${p.slug}`;

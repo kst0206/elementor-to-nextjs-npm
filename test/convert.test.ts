@@ -133,3 +133,27 @@ test("htmlToJsx converts HTML into real React JSX without dangerouslySetInnerHTM
   assert.ok(!tsx.includes("dangerouslySetInnerHTML") && !tsx.includes("content.html") && !tsx.includes("readFileSync"));
   assert.match(tsx, /<p className="hi">/);
 });
+
+import { extractSharedHeaderFooter, faithfulComponentTsx } from "../src/faithful.js";
+test("extractSharedHeaderFooter moves matching header/footer into reusable components and layout", () => {
+  const header = '<header id="site-header" class="site-header"><a href="/">Brand</a></header>';
+  const footer = '<footer id="site-footer" class="site-footer"><p>© 2026</p></footer>';
+  const res = extractSharedHeaderFooter([
+    { slug: "home", title: "Home", html: `${header}<main><h1>Hi</h1></main>${footer}`, bodyClasses: [] },
+    { slug: "about", title: "About", html: `${header}<main><h1>About</h1></main>${footer}`, bodyClasses: [] },
+  ]);
+  assert.ok(res.headerHtml && res.headerHtml.includes("Brand"));
+  assert.ok(res.footerHtml && res.footerHtml.includes("© 2026"));
+  assert.ok(!res.pages[0].html.includes("site-header") && !res.pages[0].html.includes("site-footer"));
+  assert.ok(!res.pages[1].html.includes("site-header") && !res.pages[1].html.includes("site-footer"));
+
+  const headerTsx = faithfulComponentTsx("Header", res.headerHtml!);
+  assert.match(headerTsx, /export default function Header\(\)/);
+  assert.match(headerTsx, /className="site-header"/);
+
+  const layout = faithfulLayout({ pages: res.pages, styles: [], headerHtml: res.headerHtml, footerHtml: res.footerHtml }, "T");
+  assert.match(layout, /import Header from "\.\.\/components\/Header";/);
+  assert.match(layout, /import Footer from "\.\.\/components\/Footer";/);
+  assert.match(layout, /<Header \/>/);
+  assert.match(layout, /<Footer \/>/);
+});
