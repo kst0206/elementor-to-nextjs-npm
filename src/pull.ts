@@ -226,7 +226,7 @@ export const metadata: Metadata = {
 };
 
 ${revLine}export default function Page() {
-  const list = Array.isArray(items) ? items : [];
+  const list: any[] = Array.isArray(items) ? items : [];
   return (
     <main style={{ maxWidth: "1100px", margin: "0 auto", padding: "48px 20px" }}>
       <h1>${title.replace(/[<>]/g, "")}</h1>
@@ -350,13 +350,13 @@ import type { Metadata } from "next";
 import RichContent from "../../../components/RichContent";
 import items from ${JSON.stringify(dataImportPath)};
 
-${revLine}function findItem(slug: string) {
-  const list = Array.isArray(items) ? items : [];
+${revLine}function findItem(slug: string): any {
+  const list: any[] = Array.isArray(items) ? items : [];
   return list.find((item: any) => item.slug === slug) ?? null;
 }
 
 export async function generateStaticParams() {
-  const list = Array.isArray(items) ? items : [];
+  const list: any[] = Array.isArray(items) ? items : [];
   return list.filter((i: any) => typeof i.slug === "string" && i.slug).map((i: any) => ({ slug: i.slug }));
 }
 
