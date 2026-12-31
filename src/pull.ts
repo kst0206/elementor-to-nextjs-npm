@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import * as cheerio from "cheerio";
 import { writeFile } from "node:fs/promises";
 import path from "node:path";
@@ -473,6 +474,18 @@ export async function pullSiteToNextjs(opts: PullOptions): Promise<PullResult> {
         verified.headers,
       );
       if (rendered && typeof rendered.html === "string" && rendered.html.trim().length > 0) {
+        if (Array.isArray(rendered.inlineStyles)) {
+          for (const css of rendered.inlineStyles) {
+            if (typeof css === "string" && css.trim()) {
+              const hash = createHash("sha1").update(css).digest("hex").slice(0, 10);
+              const file = `wp/bridge-${hash}.css`;
+              if (!snap.files.has(`public/${file}`)) {
+                snap.files.set(`public/${file}`, css);
+                snap.site.styles.push({ file });
+              }
+            }
+          }
+        }
         if (Array.isArray(rendered.styles)) {
           for (const href of rendered.styles) {
             if (typeof href === "string" && /^https?:\/\//.test(href) && !seenStyleHrefs.has(href)) {
