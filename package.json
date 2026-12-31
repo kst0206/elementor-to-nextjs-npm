@@ -1,6 +1,6 @@
 {
   "name": "elementor-to-nextjs",
-  "version": "0.2.0",
+  "version": "1.0.0",
   "type": "module",
   "description": "Convert WordPress Elementor websites into standalone Next.js (App Router) React TSX projects",
   "keywords": [
