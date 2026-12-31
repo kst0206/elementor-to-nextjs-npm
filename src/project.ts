@@ -301,7 +301,7 @@ export async function writeProject(outDir: string, pages: IRPage[], site: SiteIn
     name: "converted-site", version: "0.1.0", private: true,
     scripts: { dev: "next dev", build: "next build", start: "next start" },
     dependencies: { next: "^15.0.0", react: "^19.0.0", "react-dom": "^19.0.0", ...(faithful ? { swiper: "^11.1.0" } : {}) },
-    devDependencies: { typescript: "^5.6.0", "@types/node": "^22.0.0", "@types/react": "^19.0.0", "@types/react-dom": "^22.0.0" },
+    devDependencies: { typescript: "^5.6.0", "@types/node": "^22.0.0", "@types/react": "^19.0.0", "@types/react-dom": "^19.0.0" },
   }, null, 2) + "\n", true);
   await writeTracked("tsconfig.json", JSON.stringify({
     compilerOptions: {
