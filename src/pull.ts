@@ -51,10 +51,19 @@ function stripTags(s: string): string {
 
 async function fetchJsonAuth(url: string, headers: Record<string, string>): Promise<any | null> {
   try {
-    const res = await fetch(url, {
+    let res = await fetch(url, {
       headers: { ...headers, Accept: "application/json" },
       signal: AbortSignal.timeout(15_000),
     });
+    if (res.status === 404 && url.includes("/wp-json/")) {
+      const [prefix, rest] = url.split("/wp-json/");
+      const [pathname, qs] = rest.split("?");
+      const sep = qs ? `&${qs}` : "";
+      res = await fetch(`${prefix}/?rest_route=/${pathname}${sep}`, {
+        headers: { ...headers, Accept: "application/json" },
+        signal: AbortSignal.timeout(15_000),
+      });
+    }
     if (!res.ok) return null;
     return await res.json();
   } catch {
@@ -395,11 +404,13 @@ export async function pullSiteToNextjs(opts: PullOptions): Promise<PullResult> {
     throw new Error("Site URL must start with http:// or https://");
   }
   const origin = startUrl.origin;
+  // Preserve subdirectory path (e.g. https://wpsandbox.wordpress.net/scope:abc) for WP REST API calls.
+  const baseUrl = origin + startUrl.pathname.replace(/\/+$/, "");
   const maxPages = opts.maxPages ?? 50;
   const allowPrivate = opts.allowPrivate ?? true;
 
   // MANDATORY OWNERSHIP CHECK: prevents converting unauthorized third-party websites.
-  const verified = await verifyWordPressAuth(origin, opts, allowPrivate);
+  const verified = await verifyWordPressAuth(baseUrl, opts, allowPrivate);
 
   let discovery: PullResult["discovery"] = "explicit";
   let inputs: SnapshotInput[] = [];
@@ -422,7 +433,7 @@ export async function pullSiteToNextjs(opts: PullOptions): Promise<PullResult> {
       }
       if (merged.size > 0) discovery = "bridge";
     }
-    const viaWp = await discoverViaWpRest(origin, allowPrivate, maxPages, verified.headers);
+    const viaWp = await discoverViaWpRest(baseUrl, allowPrivate, maxPages, verified.headers);
     if (viaWp && viaWp.length > 0) {
       if (merged.size === 0) discovery = "wp-rest";
       for (const p of viaWp) {
@@ -453,19 +464,19 @@ export async function pullSiteToNextjs(opts: PullOptions): Promise<PullResult> {
   // Pull structured WordPress data (site metadata, Elementor kit, menus, blog posts, CPTs, taxonomies)
   const extraFiles = new Map(snap.files);
   const bridgeExport =
-    verified.method === "bridge-token" ? await fetchJsonAuth(`${origin}/wp-json/e2n/v1/export`, verified.headers) : null;
+    verified.method === "bridge-token" ? await fetchJsonAuth(`${baseUrl}/wp-json/e2n/v1/export`, verified.headers) : null;
   const bridgePostsRes =
-    verified.method === "bridge-token" ? await fetchJsonAuth(`${origin}/wp-json/e2n/v1/posts?type=post&per_page=100`, verified.headers) : null;
+    verified.method === "bridge-token" ? await fetchJsonAuth(`${baseUrl}/wp-json/e2n/v1/posts?type=post&per_page=100`, verified.headers) : null;
   const wpPostsRaw = Array.isArray(bridgePostsRes?.items)
     ? bridgePostsRes.items
     : await fetchJsonAuth(
-        `${origin}/wp-json/wp/v2/posts?per_page=100&_fields=id,slug,title,excerpt,content,date,modified,link`,
+        `${baseUrl}/wp-json/wp/v2/posts?per_page=100&_fields=id,slug,title,excerpt,content,date,modified,link`,
         verified.headers,
       );
   const posts = Array.isArray(wpPostsRaw) ? wpPostsRaw : [];
   const menus = Array.isArray(bridgeExport?.menus) ? bridgeExport.menus : [];
   const kit = bridgeExport?.kit ?? { colors: [], fonts: [] };
-  const siteInfo = verified.manifest?.site ?? { url: origin + "/", authMethod: verified.method };
+  const siteInfo = verified.manifest?.site ?? { url: baseUrl + "/", authMethod: verified.method };
 
   const skipTypes = new Set([
     "attachment", "nav_menu_item", "wp_block", "wp_template", "wp_template_part",
@@ -473,10 +484,10 @@ export async function pullSiteToNextjs(opts: PullOptions): Promise<PullResult> {
     "elementor_library", "e-landing-page", "e-floating-buttons",
   ]);
   const bridgeTypesRes =
-    verified.method === "bridge-token" ? await fetchJsonAuth(`${origin}/wp-json/e2n/v1/types`, verified.headers) : null;
+    verified.method === "bridge-token" ? await fetchJsonAuth(`${baseUrl}/wp-json/e2n/v1/types`, verified.headers) : null;
   let types: any[] = Array.isArray(bridgeTypesRes?.types) ? bridgeTypesRes.types : [];
   if (types.length === 0) {
-    const wpTypesRaw = await fetchJsonAuth(`${origin}/wp-json/wp/v2/types`, verified.headers);
+    const wpTypesRaw = await fetchJsonAuth(`${baseUrl}/wp-json/wp/v2/types`, verified.headers);
     if (wpTypesRaw && typeof wpTypesRaw === "object") {
       types = Object.values(wpTypesRaw)
         .filter((t: any) => t?.slug && !skipTypes.has(t.slug))
@@ -492,10 +503,10 @@ export async function pullSiteToNextjs(opts: PullOptions): Promise<PullResult> {
   }
 
   const bridgeTaxRes =
-    verified.method === "bridge-token" ? await fetchJsonAuth(`${origin}/wp-json/e2n/v1/taxonomies`, verified.headers) : null;
+    verified.method === "bridge-token" ? await fetchJsonAuth(`${baseUrl}/wp-json/e2n/v1/taxonomies`, verified.headers) : null;
   let taxonomies: any[] = Array.isArray(bridgeTaxRes?.taxonomies) ? bridgeTaxRes.taxonomies : [];
   if (taxonomies.length === 0) {
-    const wpTaxRaw = await fetchJsonAuth(`${origin}/wp-json/wp/v2/taxonomies`, verified.headers);
+    const wpTaxRaw = await fetchJsonAuth(`${baseUrl}/wp-json/wp/v2/taxonomies`, verified.headers);
     if (wpTaxRaw && typeof wpTaxRaw === "object") {
       taxonomies = Object.values(wpTaxRaw)
         .filter((t: any) => t?.slug && t.slug !== "post_format")
@@ -532,12 +543,12 @@ export async function pullSiteToNextjs(opts: PullOptions): Promise<PullResult> {
     const restBase = String(t?.rest_base || slug);
     const cptRes =
       verified.method === "bridge-token"
-        ? await fetchJsonAuth(`${origin}/wp-json/e2n/v1/posts?type=${encodeURIComponent(slug)}&per_page=100`, verified.headers)
+        ? await fetchJsonAuth(`${baseUrl}/wp-json/e2n/v1/posts?type=${encodeURIComponent(slug)}&per_page=100`, verified.headers)
         : null;
     let items: any[] = Array.isArray(cptRes?.items) ? cptRes.items : [];
     if (items.length === 0) {
       const wpCptRaw = await fetchJsonAuth(
-        `${origin}/wp-json/wp/v2/${encodeURIComponent(restBase)}?per_page=100&status=publish`,
+        `${baseUrl}/wp-json/wp/v2/${encodeURIComponent(restBase)}?per_page=100&status=publish`,
         verified.headers,
       );
       if (Array.isArray(wpCptRaw)) items = wpCptRaw;

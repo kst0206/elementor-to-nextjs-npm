@@ -16,22 +16,34 @@ export interface VerifiedAuth {
   user?: { id: number; name: string; slug: string };
 }
 
+async function fetchWpEndpoint(baseUrl: string, route: string, init: RequestInit): Promise<Response> {
+  const base = baseUrl.replace(/\/+$/, "");
+  const cleanRoute = route.startsWith("/") ? route : "/" + route;
+  const res = await fetch(`${base}/wp-json${cleanRoute}`, init);
+  if (res.status !== 404) return res;
+  // Fallback for WordPress sites using Plain permalinks (e.g. sandboxes / Playground).
+  const [pathname, qs] = cleanRoute.split("?");
+  const sep = qs ? `&${qs}` : "";
+  return fetch(`${base}/?rest_route=${pathname}${sep}`, init);
+}
+
 /**
  * Verifies that the caller owns / administers the target WordPress site
  * before any pages, styles, or assets are downloaded.
+ * Supports root installs, subdirectory installs, and Plain permalinks (?rest_route=).
  *
  * Accepts either:
  *  1. Bridge Plugin read-only token (`e2n_br_...`) -> GET /wp-json/e2n/v1/manifest
  *  2. WordPress Application Password (`wpUser` + `wpAppPassword`) -> GET /wp-json/wp/v2/users/me?context=edit
  */
 export async function verifyWordPressAuth(
-  origin: string,
+  siteBaseUrl: string,
   auth: AuthOptions,
   allowPrivate = true,
 ): Promise<VerifiedAuth> {
   if (auth.token && auth.token.trim()) {
     const token = auth.token.trim();
-    const res = await fetch(`${origin}/wp-json/e2n/v1/manifest`, {
+    const res = await fetchWpEndpoint(siteBaseUrl, "/e2n/v1/manifest", {
       headers: { Authorization: `Bearer ${token}`, Accept: "application/json" },
       signal: AbortSignal.timeout(15_000),
     });
@@ -55,7 +67,7 @@ export async function verifyWordPressAuth(
 
   if (auth.wpUser && auth.wpAppPassword) {
     const basic = Buffer.from(`${auth.wpUser.trim()}:${auth.wpAppPassword.trim()}`).toString("base64");
-    const res = await fetch(`${origin}/wp-json/wp/v2/users/me?context=edit`, {
+    const res = await fetchWpEndpoint(siteBaseUrl, "/wp/v2/users/me?context=edit", {
       headers: { Authorization: `Basic ${basic}`, Accept: "application/json" },
       signal: AbortSignal.timeout(15_000),
     });
