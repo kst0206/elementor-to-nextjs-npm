@@ -400,40 +400,82 @@ function initLightboxGlobal(root: ParentNode) {
   });
 }
 
-/* ---------- Hello Elementor mobile menu toggle ---------- */
+/* ---------- theme-agnostic mobile menu toggle ---------- */
 
-function initMobileMenu(header: HTMLElement) {
-  const holder = header.querySelector<HTMLElement>(".site-navigation-toggle-holder");
-  const toggle = header.querySelector<HTMLElement>(".site-navigation-toggle");
-  const dropdown = header.querySelector<HTMLElement>(".site-navigation-dropdown");
-  if (!toggle || !dropdown) return;
+const MOBILE_MENU_PAIRS: [string, string][] = [
+  // Hello Elementor
+  [".site-navigation-toggle", ".site-navigation-dropdown"],
+  // Elementor Pro Nav Menu widget
+  [".elementor-menu-toggle", ".elementor-nav-menu--dropdown"],
+  // Astra
+  [".main-header-menu-toggle, .ast-mobile-menu-trigger-minimal, .menu-toggle", ".ast-mobile-header-content, .ast-main-header-bar-alignment, .main-navigation"],
+  // GeneratePress / Kadence / Storefront / OceanWP / Blocksy / Bootstrap / custom themes
+  [".mobile-menu-toggle, .oceanwp-mobile-menu-icon, .ct-header-trigger, .navbar-toggler", ".mobile-navigation, .nav-menu, .navbar-collapse, .drawer-inner, .site-navigation-dropdown"],
+];
+
+function bindTogglePair(toggle: HTMLElement, panel: HTMLElement, holder?: Element | null) {
+  if (toggle.dataset[READY]) return;
+  toggle.dataset[READY] = "1";
 
   const setOpen = (open: boolean) => {
     holder?.classList.toggle("elementor-active", open);
+    holder?.classList.toggle("toggled", open);
+    holder?.classList.toggle("is-open", open);
+    toggle.classList.toggle("elementor-active", open);
+    toggle.classList.toggle("toggled", open);
+    toggle.classList.toggle("is-open", open);
+    panel.classList.toggle("elementor-active", open);
+    panel.classList.toggle("toggled", open);
+    panel.classList.toggle("is-open", open);
     toggle.setAttribute("aria-expanded", String(open));
-    dropdown.setAttribute("aria-hidden", String(!open));
+    panel.setAttribute("aria-hidden", String(!open));
     if (open) {
-      dropdown.removeAttribute("inert");
+      panel.removeAttribute("inert");
+      if (panel.style.display === "none") panel.style.removeProperty("display");
     } else {
-      dropdown.setAttribute("inert", "");
+      panel.setAttribute("inert", "");
     }
   };
 
-  toggle.addEventListener("click", (e) => {
+  const toggleNow = (e: Event) => {
     e.preventDefault();
     setOpen(toggle.getAttribute("aria-expanded") !== "true");
-  });
+  };
+
+  toggle.addEventListener("click", toggleNow);
   toggle.addEventListener("keydown", (e) => {
-    if (e.key === "Enter" || e.key === " ") {
-      e.preventDefault();
-      setOpen(toggle.getAttribute("aria-expanded") !== "true");
-    }
+    if (e.key === "Enter" || e.key === " ") toggleNow(e);
   });
   document.addEventListener("keydown", (e) => {
     if (e.key === "Escape" && toggle.getAttribute("aria-expanded") === "true") {
       setOpen(false);
       toggle.focus();
     }
+  });
+}
+
+function initMobileMenus(root: ParentNode) {
+  // 1. Explicit theme & Elementor Pro toggle/panel pairs
+  for (const [toggleSel, panelSel] of MOBILE_MENU_PAIRS) {
+    qsa(root, toggleSel).forEach((toggle) => {
+      const controlsId = toggle.getAttribute("aria-controls");
+      const scope = toggle.closest("header, nav, .elementor-widget-nav-menu, .site-header") ?? document;
+      const panel =
+        (controlsId ? document.getElementById(controlsId) : null) ??
+        scope.querySelector<HTMLElement>(panelSel);
+      if (!panel) return;
+      const holder = toggle.closest(".site-navigation-toggle-holder, .elementor-widget-nav-menu, nav, .main-navigation");
+      bindTogglePair(toggle, panel, holder);
+    });
+  }
+
+  // 2. Generic ARIA fallback: works with ANY WordPress theme using aria-controls + aria-expanded
+  qsa(root, "header [aria-controls][aria-expanded], nav [aria-controls][aria-expanded]").forEach((toggle) => {
+    if (toggle.getAttribute("role") === "tab") return;
+    const controlsId = toggle.getAttribute("aria-controls");
+    const panel = controlsId ? document.getElementById(controlsId) : null;
+    if (!panel) return;
+    bindTogglePair(toggle, panel, toggle.closest("nav, header"));
   });
 }
 
@@ -455,6 +497,6 @@ export function initElementorRuntime(root: ParentNode = document) {
   run(".elementor-widget-alert", initAlert);
   run(".elementor-widget-video", initVideoWidget);
   run(".elementor-widget-image-carousel", (w) => { void initCarousel(w).catch((e) => console.error("[e2n] carousel", e)); });
-  run("header.site-header, #site-header", initMobileMenu);
+  initMobileMenus(root);
   initLightboxGlobal(root);
 }

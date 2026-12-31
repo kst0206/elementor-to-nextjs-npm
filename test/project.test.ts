@@ -67,9 +67,11 @@ test("writeProject ssr mode emits SSR next.config, /api/revalidate route, and .e
   }
 });
 
-test("runtime includes Hello Elementor mobile menu toggle handler", () => {
+test("runtime includes theme-agnostic mobile menu toggle handler", () => {
   const rt = runtimeFiles().get("lib/elementor-runtime.ts")!;
-  assert.ok(rt.includes("initMobileMenu"));
+  assert.ok(rt.includes("initMobileMenus"));
   assert.ok(rt.includes("site-navigation-toggle"));
-  assert.ok(rt.includes("site-navigation-dropdown"));
+  assert.ok(rt.includes("elementor-menu-toggle"));
+  assert.ok(rt.includes("main-header-menu-toggle"));
+  assert.ok(rt.includes("aria-controls"));
 });
