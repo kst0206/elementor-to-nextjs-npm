@@ -323,7 +323,16 @@ export default nextConfig;
 const nextConfig = { output: "export", images: { unoptimized: true }, trailingSlash: true };
 export default nextConfig;
 `;
-  await writeTracked("next.config.mjs", nextConfig, true);
+  let keepExistingConfig = true;
+  if (merge && ssr) {
+    try {
+      const existingCfg = await readFile(path.join(outDir, "next.config.mjs"), "utf8");
+      if (existingCfg.includes('output: "export"') || existingCfg.includes("output: 'export'")) {
+        keepExistingConfig = false;
+      }
+    } catch { /* no existing config */ }
+  }
+  await writeTracked("next.config.mjs", nextConfig, keepExistingConfig);
   await writeTracked(".gitignore", "node_modules\n.next\nout\n.env\n.env.local\n", true);
 
   if (ssr) {
