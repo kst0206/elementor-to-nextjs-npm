@@ -7,6 +7,7 @@ import { snapshotSite, type SnapshotInput } from "./snapshot.js";
 import { writeProject } from "./project.js";
 import { newReport } from "./parser.js";
 import { htmlToJsx } from "./html-to-jsx.js";
+import { sanitizeHtml } from "./sanitize.js";
 
 export interface PullOptions extends AuthOptions {
   /** WordPress site URL (e.g. https://mysite.com or http://elementor-to-nextjs.local). */
@@ -460,6 +461,40 @@ export async function pullSiteToNextjs(opts: PullOptions): Promise<PullResult> {
 
   // Pull full rendered HTML, theme + Elementor CSS, images, and fonts.
   const snap = await snapshotSite(inputs, { policy: { origin, allowPrivate } });
+
+  // Authenticated fallback: when a site's WAF/CDN blocks direct HTML fetches (e.g. HTTP 403),
+  // fetch the rendered markup over the authenticated Bridge REST API instead.
+  if (snap.failed.length > 0 && verified.method === "bridge-token") {
+    const stillFailed: typeof snap.failed = [];
+    const seenStyleHrefs = new Set(snap.site.styles.map((s) => s.href).filter(Boolean));
+    for (const f of snap.failed) {
+      const rendered = await fetchJsonAuth(
+        `${baseUrl}/wp-json/e2n/v1/rendered?slug=${encodeURIComponent(f.slug)}`,
+        verified.headers,
+      );
+      if (rendered && typeof rendered.html === "string" && rendered.html.trim().length > 0) {
+        if (Array.isArray(rendered.styles)) {
+          for (const href of rendered.styles) {
+            if (typeof href === "string" && /^https?:\/\//.test(href) && !seenStyleHrefs.has(href)) {
+              seenStyleHrefs.add(href);
+              snap.site.styles.push({ href });
+            }
+          }
+        }
+        snap.site.pages.push({
+          slug: String(rendered.slug || f.slug),
+          title: String(rendered.title || f.slug),
+          description: rendered.description ? String(rendered.description) : undefined,
+          html: sanitizeHtml(rendered.html),
+          bodyClasses: Array.isArray(rendered.bodyClasses) ? rendered.bodyClasses.map(String) : [],
+        });
+        snap.warnings.push(`Page "${f.slug}" was fetched via authenticated Bridge /rendered API (direct HTML returned ${f.reason}).`);
+      } else {
+        stillFailed.push(f);
+      }
+    }
+    snap.failed = stillFailed;
+  }
 
   // Pull structured WordPress data (site metadata, Elementor kit, menus, blog posts, CPTs, taxonomies)
   const extraFiles = new Map(snap.files);
