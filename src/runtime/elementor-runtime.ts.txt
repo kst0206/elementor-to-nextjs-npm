@@ -479,6 +479,62 @@ function initMobileMenus(root: ParentNode) {
   });
 }
 
+/* ---------- Elementor form auto-wiring (posts to /api/forms or data-e2n-endpoint) ---------- */
+
+function initForms(root: ParentNode) {
+  qsa<HTMLFormElement>(root, "form.elementor-form, form[data-element_type='e-form']").forEach((form) => {
+    if (form.dataset[READY]) return;
+    form.dataset[READY] = "1";
+    const endpoint =
+      form.dataset.e2nEndpoint ||
+      (window as any).__E2N_FORM_ENDPOINT__ ||
+      "/api/forms";
+
+    form.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const btn = form.querySelector<HTMLButtonElement>("button[type='submit'], input[type='submit']");
+      let status = form.querySelector<HTMLElement>(".e2n-form-status");
+      if (!status) {
+        status = document.createElement("p");
+        status.className = "e2n-form-status";
+        status.setAttribute("role", "status");
+        status.style.marginTop = "10px";
+        form.appendChild(status);
+      }
+      const fd = new FormData(form);
+      const fields: Record<string, string> = {};
+      let honeypot = "";
+      fd.forEach((v, k) => {
+        if (k === "honeypot" || k === "_hp") { honeypot = String(v); return; }
+        fields[k] = String(v);
+      });
+      const formId = form.getAttribute("name") || form.getAttribute("id") || form.dataset.formId || "contact";
+      if (btn) btn.disabled = true;
+      status.textContent = "Sending…";
+      status.style.color = "";
+      try {
+        const res = await fetch(endpoint, {
+          method: "POST",
+          headers: { "content-type": "application/json", Accept: "application/json" },
+          body: JSON.stringify({ formId, fields, honeypot }),
+        });
+        const data = await res.json().catch(() => null);
+        if (!res.ok || data?.ok === false) {
+          throw new Error(data?.error || data?.message || `Submission failed (HTTP ${res.status})`);
+        }
+        status.textContent = "Thank you! Your message has been sent.";
+        status.style.color = "#15803d";
+        form.reset();
+      } catch (err: any) {
+        status.textContent = err?.message || "Could not submit form. Please try again.";
+        status.style.color = "#b91c1c";
+      } finally {
+        if (btn) btn.disabled = false;
+      }
+    });
+  });
+}
+
 /* ---------- entry point ---------- */
 
 export function initElementorRuntime(root: ParentNode = document) {
@@ -498,5 +554,6 @@ export function initElementorRuntime(root: ParentNode = document) {
   run(".elementor-widget-video", initVideoWidget);
   run(".elementor-widget-image-carousel", (w) => { void initCarousel(w).catch((e) => console.error("[e2n] carousel", e)); });
   initMobileMenus(root);
+  initForms(root);
   initLightboxGlobal(root);
 }

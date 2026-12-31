@@ -5,6 +5,7 @@ import { normalizeInput, newReport, parseSite } from "./parser.js";
 import { writeProject } from "./project.js";
 import { syncFromWordPress } from "./sync.js";
 import { pullSiteToNextjs } from "./pull.js";
+import { verifyStaticOutput } from "./verify.js";
 
 function flagValue(args: string[], name: string): string | undefined {
   const i = args.indexOf(name);
@@ -13,6 +14,19 @@ function flagValue(args: string[], name: string): string | undefined {
 
 async function main() {
   const args = process.argv.slice(2);
+  if (args[0] === "verify") {
+    const out = flagValue(args, "--out") ?? "./out";
+    const res = await verifyStaticOutput(path.resolve(out));
+    console.log(`Checked ${res.pagesChecked} page(s), ${res.assetsChecked} asset ref(s) in ${path.resolve(out)}`);
+    if (res.brokenRefs.length) {
+      console.error(`Found ${res.brokenRefs.length} broken asset reference(s):`);
+      res.brokenRefs.forEach((b) => console.error(`  - ${b.file}: ${b.ref}`));
+      process.exit(1);
+    }
+    res.warnings.forEach((w) => console.log("  ! " + w));
+    return;
+  }
+
   if (args[0] === "pull") {
     const url = flagValue(args, "--url") ?? process.env.SITE_URL ?? process.env.WORDPRESS_URL ?? "";
     const token = flagValue(args, "--token") ?? process.env.E2N_BRIDGE_TOKEN ?? "";

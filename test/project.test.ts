@@ -62,14 +62,20 @@ test("writeProject ssr mode emits SSR next.config, /api/revalidate route, and .e
     assert.match(route, /timingSafeEqual/);
     const envEx = await readFile(path.join(dir, ".env.example"), "utf8");
     assert.match(envEx, /E2N_REVALIDATE_SECRET/);
+    assert.match(await readFile(path.join(dir, "app/api/auth/login/route.ts"), "utf8"), /e2n_session/);
+    assert.match(await readFile(path.join(dir, "app/api/auth/logout/route.ts"), "utf8"), /maxAge:\s*0/);
+    assert.match(await readFile(path.join(dir, "app/api/auth/me/route.ts"), "utf8"), /\/auth\/me/);
+    assert.match(await readFile(path.join(dir, "app/api/forms/route.ts"), "utf8"), /\/e2n\/v1\/forms/);
+    assert.match(await readFile(path.join(dir, "app/login/page.tsx"), "utf8"), /\/api\/auth\/login/);
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
 });
 
-test("runtime includes theme-agnostic mobile menu toggle handler", () => {
+test("runtime includes theme-agnostic mobile menu toggle and form auto-wiring", () => {
   const rt = runtimeFiles().get("lib/elementor-runtime.ts")!;
   assert.ok(rt.includes("initMobileMenus"));
+  assert.ok(rt.includes("initForms"));
   assert.ok(rt.includes("site-navigation-toggle"));
   assert.ok(rt.includes("elementor-menu-toggle"));
   assert.ok(rt.includes("main-header-menu-toggle"));

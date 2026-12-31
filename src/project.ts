@@ -91,6 +91,136 @@ E2N_BRIDGE_TOKEN=e2n_br_replace_me
 E2N_REVALIDATE_SECRET=replace_with_a_long_random_secret
 `;
 
+const AUTH_LOGIN_ROUTE_TS = `import { NextResponse } from "next/server";
+
+export async function POST(req: Request) {
+  const wpUrl = (process.env.WORDPRESS_URL ?? "").replace(/\\/+$/, "");
+  if (!wpUrl) return NextResponse.json({ error: "WORDPRESS_URL not configured" }, { status: 500 });
+  const body = await req.json().catch(() => ({}));
+  const upstream = await fetch(\`\${wpUrl}/wp-json/e2n/v1/auth/login\`, {
+    method: "POST",
+    headers: { "content-type": "application/json", Accept: "application/json" },
+    body: JSON.stringify({ username: body.username ?? "", password: body.password ?? "" }),
+  });
+  const data = await upstream.json().catch(() => null);
+  if (!upstream.ok || !data?.token) {
+    return NextResponse.json({ error: data?.message ?? "Invalid credentials" }, { status: upstream.status || 401 });
+  }
+  const res = NextResponse.json({ user: data.user, expiresAt: data.expiresAt });
+  res.cookies.set("e2n_session", data.token, {
+    httpOnly: true,
+    sameSite: "lax",
+    secure: process.env.NODE_ENV === "production",
+    path: "/",
+    maxAge: 60 * 60 * 24 * 7,
+  });
+  return res;
+}
+`;
+
+const AUTH_LOGOUT_ROUTE_TS = `import { NextResponse } from "next/server";
+
+export async function POST() {
+  const res = NextResponse.json({ ok: true });
+  res.cookies.set("e2n_session", "", { httpOnly: true, sameSite: "lax", path: "/", maxAge: 0 });
+  return res;
+}
+`;
+
+const AUTH_ME_ROUTE_TS = `import { cookies } from "next/headers";
+import { NextResponse } from "next/server";
+
+export async function GET() {
+  const wpUrl = (process.env.WORDPRESS_URL ?? "").replace(/\\/+$/, "");
+  const token = (await cookies()).get("e2n_session")?.value;
+  if (!wpUrl || !token) return NextResponse.json({ user: null }, { status: 401 });
+  const upstream = await fetch(\`\${wpUrl}/wp-json/e2n/v1/auth/me\`, {
+    headers: { Authorization: \`Bearer \${token}\`, Accept: "application/json" },
+    cache: "no-store",
+  });
+  if (!upstream.ok) return NextResponse.json({ user: null }, { status: 401 });
+  const data = await upstream.json().catch(() => null);
+  return NextResponse.json({ user: data?.user ?? null });
+}
+`;
+
+const FORMS_ROUTE_TS = `import { NextResponse } from "next/server";
+
+export async function POST(req: Request) {
+  const wpUrl = (process.env.WORDPRESS_URL ?? "").replace(/\\/+$/, "");
+  if (!wpUrl) return NextResponse.json({ error: "WORDPRESS_URL not configured" }, { status: 500 });
+  const body = await req.json().catch(() => null);
+  if (!body) return NextResponse.json({ error: "Invalid JSON" }, { status: 400 });
+  const upstream = await fetch(\`\${wpUrl}/wp-json/e2n/v1/forms\`, {
+    method: "POST",
+    headers: { "content-type": "application/json", Accept: "application/json" },
+    body: JSON.stringify(body),
+  });
+  const data = await upstream.json().catch(() => ({ ok: upstream.ok }));
+  return NextResponse.json(data, { status: upstream.status });
+}
+`;
+
+const LOGIN_PAGE_TSX = `"use client";
+
+import { useState } from "react";
+
+export default function LoginPage() {
+  const [username, setUsername] = useState("");
+  const [password, setPassword] = useState("");
+  const [status, setStatus] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  async function onSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    setBusy(true);
+    setStatus("");
+    try {
+      const res = await fetch("/api/auth/login", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ username, password }),
+      });
+      const data = await res.json().catch(() => null);
+      if (!res.ok) throw new Error(data?.error || "Login failed");
+      setStatus(\`Signed in as \${data.user?.displayName || data.user?.login} (\${(data.user?.roles || []).join(", ")})\`);
+    } catch (err: any) {
+      setStatus(err?.message || "Login failed");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <main style={{ maxWidth: "420px", margin: "64px auto", padding: "24px" }}>
+      <h1>Sign in</h1>
+      <form onSubmit={onSubmit} style={{ display: "grid", gap: "12px", marginTop: "16px" }}>
+        <input
+          type="text"
+          placeholder="Username or email"
+          value={username}
+          onChange={(e) => setUsername(e.target.value)}
+          required
+          style={{ padding: "10px", border: "1px solid #d1d5db", borderRadius: "6px" }}
+        />
+        <input
+          type="password"
+          placeholder="Password"
+          value={password}
+          onChange={(e) => setPassword(e.target.value)}
+          required
+          style={{ padding: "10px", border: "1px solid #d1d5db", borderRadius: "6px" }}
+        />
+        <button type="submit" disabled={busy} style={{ padding: "10px", borderRadius: "6px", cursor: "pointer" }}>
+          {busy ? "Signing in…" : "Sign in"}
+        </button>
+      </form>
+      {status ? <p style={{ marginTop: "12px" }}>{status}</p> : null}
+    </main>
+  );
+}
+`;
+
 async function fileExists(p: string): Promise<boolean> {
   try {
     await readFile(p);
@@ -198,6 +328,11 @@ export default nextConfig;
 
   if (ssr) {
     await writeTracked("app/api/revalidate/route.ts", REVALIDATE_ROUTE_TS, true);
+    await writeTracked("app/api/auth/login/route.ts", AUTH_LOGIN_ROUTE_TS, true);
+    await writeTracked("app/api/auth/logout/route.ts", AUTH_LOGOUT_ROUTE_TS, true);
+    await writeTracked("app/api/auth/me/route.ts", AUTH_ME_ROUTE_TS, true);
+    await writeTracked("app/api/forms/route.ts", FORMS_ROUTE_TS, true);
+    await writeTracked("app/login/page.tsx", LOGIN_PAGE_TSX, true);
     await writeTracked(".env.example", ENV_EXAMPLE, true);
   }
 

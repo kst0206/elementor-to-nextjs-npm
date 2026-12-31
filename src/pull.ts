@@ -242,11 +242,102 @@ ${revLine}export default function Page() {
 `;
 }
 
+const RICH_CONTENT_TSX = `import React from "react";
+
+const ALLOWED = new Set([
+  "p", "br", "hr", "h1", "h2", "h3", "h4", "h5", "h6",
+  "strong", "b", "em", "i", "u", "s", "small", "code", "pre",
+  "ul", "ol", "li", "blockquote", "a", "img", "figure", "figcaption", "span", "div",
+]);
+const VOID = new Set(["br", "hr", "img"]);
+const SAFE_URL = /^(https?:\\/\\/|\\/(?!\\/)|#|mailto:|tel:)/i;
+
+function decode(s: string): string {
+  return s
+    .replace(/&amp;/g, "&")
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;|&apos;/g, "'")
+    .replace(/&nbsp;/g, " ");
+}
+
+function parseProps(tag: string, raw: string, key: number): Record<string, any> {
+  const props: Record<string, any> = { key };
+  const re = /([a-zA-Z_:][\\w:.-]*)(?:\\s*=\\s*(?:"([^"]*)"|'([^']*)'|([^\\s"'=<>\`]+)))?/g;
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(raw)) !== null) {
+    const k = m[1].toLowerCase();
+    const v = decode(m[2] ?? m[3] ?? m[4] ?? "");
+    if (k === "class") props.className = v;
+    else if (k === "href" && tag === "a" && SAFE_URL.test(v)) props.href = v;
+    else if (k === "src" && tag === "img" && SAFE_URL.test(v)) props.src = v;
+    else if (k === "alt" && tag === "img") props.alt = v;
+    else if (k === "title") props.title = v;
+    else if (k === "target" && tag === "a" && v === "_blank") {
+      props.target = "_blank";
+      props.rel = "noopener noreferrer";
+    }
+  }
+  return props;
+}
+
+function renderHtml(html: string): React.ReactNode[] {
+  const clean = html.replace(/<!--([\\s\\S]*?)-->/g, "").replace(/<(script|style|iframe|object|embed)[^>]*>[\\s\\S]*?<\\/\\1>/gi, "");
+  const root: { tag: string; props: Record<string, any>; children: any[] } = { tag: "root", props: {}, children: [] };
+  const stack = [root];
+  let key = 0;
+  let i = 0;
+  while (i < clean.length) {
+    const lt = clean.indexOf("<", i);
+    if (lt === -1) {
+      const txt = decode(clean.slice(i));
+      if (txt) stack[stack.length - 1].children.push(txt);
+      break;
+    }
+    if (lt > i) {
+      const txt = decode(clean.slice(i, lt));
+      if (txt) stack[stack.length - 1].children.push(txt);
+    }
+    const gt = clean.indexOf(">", lt + 1);
+    if (gt === -1) break;
+    const token = clean.slice(lt + 1, gt);
+    i = gt + 1;
+    const m = /^\\s*(\\/)?\\s*([a-zA-Z][a-zA-Z0-9:-]*)([\\s\\S]*?)\\s*(\\/)?\\s*$/.exec(token);
+    if (!m) continue;
+    const isClose = m[1] === "/";
+    const tag = m[2].toLowerCase();
+    if (!ALLOWED.has(tag)) continue;
+    if (isClose) {
+      for (let s = stack.length - 1; s >= 1; s--) {
+        if (stack[s].tag === tag) { stack.length = s; break; }
+      }
+      continue;
+    }
+    const node = { tag, props: parseProps(tag, m[3] ?? "", key++), children: [] as any[] };
+    stack[stack.length - 1].children.push(node);
+    if (!VOID.has(tag) && m[4] !== "/") stack.push(node);
+  }
+  const toEl = (n: any): React.ReactNode => {
+    if (typeof n === "string") return n;
+    if (VOID.has(n.tag)) return React.createElement(n.tag, n.props);
+    return React.createElement(n.tag, n.props, ...n.children.map(toEl));
+  };
+  return root.children.map(toEl);
+}
+
+/** Renders sanitized WordPress post/CPT HTML as real React elements (zero dangerouslySetInnerHTML). */
+export default function RichContent({ html }: { html: string }) {
+  return <div className="e2n-rich-content">{renderHtml(html)}</div>;
+}
+`;
+
 function makeDetailPageTsx(routeSeg: string, label: string, dataImportPath: string, ssr: boolean): string {
   const revLine = ssr ? `export const revalidate = 60;\n\n` : "";
   return `import Link from "next/link";
 import { notFound } from "next/navigation";
 import type { Metadata } from "next";
+import RichContent from "../../../components/RichContent";
 import items from ${JSON.stringify(dataImportPath)};
 
 ${revLine}function findItem(slug: string) {
@@ -273,17 +364,16 @@ export default async function Page({ params }: { params: Promise<{ slug: string 
   const item = findItem(slug);
   if (!item) notFound();
   const title = typeof item.title === "string" ? item.title : item.title?.rendered ?? slug;
-  const textContent = typeof item.content === "string"
+  const htmlContent = typeof item.content === "string"
     ? item.content
     : String(item.content?.rendered ?? "");
-  const plain = textContent.replace(/<[^>]+>/g, " ").replace(/\\s+/g, " ").trim();
   return (
     <main style={{ maxWidth: "820px", margin: "0 auto", padding: "48px 20px" }}>
       <p><Link href="/${routeSeg}/">← Back to ${label.replace(/[<>]/g, "")}</Link></p>
       <h1>{title}</h1>
       {item.date ? <p style={{ color: "#6b7280" }}>{String(item.date).slice(0, 10)}</p> : null}
       <article style={{ marginTop: "24px", lineHeight: 1.7 }}>
-        <p>{plain}</p>
+        <RichContent html={htmlContent} />
       </article>
     </main>
   );
@@ -387,6 +477,7 @@ export async function pullSiteToNextjs(opts: PullOptions): Promise<PullResult> {
   extraFiles.set("data/types.json", JSON.stringify(types, null, 2) + "\n");
   extraFiles.set("data/taxonomies.json", JSON.stringify(taxonomies, null, 2) + "\n");
   extraFiles.set("lib/wordpress.ts", WP_HELPER_TS);
+  extraFiles.set("components/RichContent.tsx", RICH_CONTENT_TSX);
 
   // Auto-generate dynamic Next.js App Router blog routes when posts exist.
   const pageSlugs = new Set(snap.site.pages.map((p) => p.slug));

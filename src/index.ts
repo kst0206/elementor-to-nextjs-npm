@@ -31,6 +31,7 @@ import {
   type SubmitFormInput,
   type WpComment,
 } from "./forms.js";
+import { verifyStaticOutput, type BrokenRef, type VerifyResult } from "./verify.js";
 import type { Report, SiteInput } from "./types.js";
 
 export {
@@ -55,6 +56,7 @@ export {
   readCookieValue,
   createWpFormsClient,
   triggerRevalidate,
+  verifyStaticOutput,
 };
 export type {
   Report,
@@ -77,6 +79,8 @@ export type {
   PostCommentInput,
   SubmitFormInput,
   WpComment,
+  BrokenRef,
+  VerifyResult,
 };
 export type { FaithfulPage, FaithfulSite } from "./faithful.js";
 
