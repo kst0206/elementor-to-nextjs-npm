@@ -404,30 +404,34 @@ export async function pullSiteToNextjs(opts: PullOptions): Promise<PullResult> {
   let discovery: PullResult["discovery"] = "explicit";
   let inputs: SnapshotInput[] = [];
 
+  // Merge Bridge Elementor pages with standard WP REST pages so non-Elementor pages (Gutenberg/Classic/Divi/etc.) are never skipped.
   if (opts.pages && opts.pages.length > 0) {
     inputs = opts.pages.map((p) => {
       const u = new URL(p, origin);
       const slug = slugFromUrl(u, origin);
       return { slug, title: slug === "home" ? "Home" : slug, url: u.toString() };
     });
-  } else if (verified.method === "bridge-token" && Array.isArray(verified.manifest?.pages)) {
-    const publicPages = verified.manifest.pages.filter((p: any) => typeof p?.url === "string" && p.url.startsWith("http"));
-    if (publicPages.length > 0) {
-      discovery = "bridge";
-      inputs = publicPages.slice(0, maxPages).map((p: any) => ({
-        slug: String(p.slug || "home"),
-        title: String(p.title || p.slug || "Page"),
-        url: String(p.url),
-      }));
+  } else {
+    const merged = new Map<string, SnapshotInput>();
+    if (verified.method === "bridge-token" && Array.isArray(verified.manifest?.pages)) {
+      for (const p of verified.manifest.pages) {
+        if (typeof p?.url === "string" && p.url.startsWith("http")) {
+          const slug = String(p.slug || "home");
+          merged.set(slug, { slug, title: String(p.title || slug), url: String(p.url) });
+        }
+      }
+      if (merged.size > 0) discovery = "bridge";
     }
-  }
-
-  if (inputs.length === 0) {
     const viaWp = await discoverViaWpRest(origin, allowPrivate, maxPages, verified.headers);
     if (viaWp && viaWp.length > 0) {
-      discovery = "wp-rest";
-      inputs = viaWp;
-    } else {
+      if (merged.size === 0) discovery = "wp-rest";
+      for (const p of viaWp) {
+        if (!merged.has(p.slug)) merged.set(p.slug, p);
+      }
+    }
+    inputs = [...merged.values()].slice(0, maxPages);
+
+    if (inputs.length === 0) {
       const viaMap = await discoverViaSitemap(origin, allowPrivate, maxPages);
       if (viaMap && viaMap.length > 0) {
         discovery = "sitemap";
@@ -463,12 +467,47 @@ export async function pullSiteToNextjs(opts: PullOptions): Promise<PullResult> {
   const kit = bridgeExport?.kit ?? { colors: [], fonts: [] };
   const siteInfo = verified.manifest?.site ?? { url: origin + "/", authMethod: verified.method };
 
+  const skipTypes = new Set([
+    "attachment", "nav_menu_item", "wp_block", "wp_template", "wp_template_part",
+    "wp_navigation", "wp_global_styles", "wp_font_family", "wp_font_face",
+    "elementor_library", "e-landing-page", "e-floating-buttons",
+  ]);
   const bridgeTypesRes =
     verified.method === "bridge-token" ? await fetchJsonAuth(`${origin}/wp-json/e2n/v1/types`, verified.headers) : null;
-  const types: any[] = Array.isArray(bridgeTypesRes?.types) ? bridgeTypesRes.types : [];
+  let types: any[] = Array.isArray(bridgeTypesRes?.types) ? bridgeTypesRes.types : [];
+  if (types.length === 0) {
+    const wpTypesRaw = await fetchJsonAuth(`${origin}/wp-json/wp/v2/types`, verified.headers);
+    if (wpTypesRaw && typeof wpTypesRaw === "object") {
+      types = Object.values(wpTypesRaw)
+        .filter((t: any) => t?.slug && !skipTypes.has(t.slug))
+        .map((t: any) => ({
+          slug: String(t.slug),
+          name: String(t.name ?? t.slug),
+          singular: String(t.name ?? t.slug),
+          rest_base: String(t.rest_base ?? t.slug),
+          hierarchical: !!t.hierarchical,
+          has_archive: true,
+        }));
+    }
+  }
+
   const bridgeTaxRes =
     verified.method === "bridge-token" ? await fetchJsonAuth(`${origin}/wp-json/e2n/v1/taxonomies`, verified.headers) : null;
-  const taxonomies: any[] = Array.isArray(bridgeTaxRes?.taxonomies) ? bridgeTaxRes.taxonomies : [];
+  let taxonomies: any[] = Array.isArray(bridgeTaxRes?.taxonomies) ? bridgeTaxRes.taxonomies : [];
+  if (taxonomies.length === 0) {
+    const wpTaxRaw = await fetchJsonAuth(`${origin}/wp-json/wp/v2/taxonomies`, verified.headers);
+    if (wpTaxRaw && typeof wpTaxRaw === "object") {
+      taxonomies = Object.values(wpTaxRaw)
+        .filter((t: any) => t?.slug && t.slug !== "post_format")
+        .map((t: any) => ({
+          slug: String(t.slug),
+          name: String(t.name ?? t.slug),
+          object_types: Array.isArray(t.types) ? t.types : [],
+          hierarchical: !!t.hierarchical,
+          terms: [],
+        }));
+    }
+  }
 
   extraFiles.set("data/site.json", JSON.stringify(siteInfo, null, 2) + "\n");
   extraFiles.set("data/kit.json", JSON.stringify(kit, null, 2) + "\n");
@@ -486,15 +525,23 @@ export async function pullSiteToNextjs(opts: PullOptions): Promise<PullResult> {
     extraFiles.set("app/blog/[slug]/page.tsx", makeDetailPageTsx("blog", "Blog", "../../../data/posts.json", !!opts.ssr));
   }
 
-  // Discover & generate routes for any public custom post types (excluding post/page/internal types).
+  // Discover & generate routes for any public custom post types (works with or without Bridge plugin).
   for (const t of types) {
     const slug = String(t?.slug ?? "");
-    if (!slug || slug === "post" || slug === "page" || pageSlugs.has(slug)) continue;
-    const cptRes = await fetchJsonAuth(
-      `${origin}/wp-json/e2n/v1/posts?type=${encodeURIComponent(slug)}&per_page=100`,
-      verified.headers,
-    );
-    const items = Array.isArray(cptRes?.items) ? cptRes.items : [];
+    if (!slug || slug === "post" || slug === "page" || pageSlugs.has(slug) || skipTypes.has(slug)) continue;
+    const restBase = String(t?.rest_base || slug);
+    const cptRes =
+      verified.method === "bridge-token"
+        ? await fetchJsonAuth(`${origin}/wp-json/e2n/v1/posts?type=${encodeURIComponent(slug)}&per_page=100`, verified.headers)
+        : null;
+    let items: any[] = Array.isArray(cptRes?.items) ? cptRes.items : [];
+    if (items.length === 0) {
+      const wpCptRaw = await fetchJsonAuth(
+        `${origin}/wp-json/wp/v2/${encodeURIComponent(restBase)}?per_page=100&status=publish`,
+        verified.headers,
+      );
+      if (Array.isArray(wpCptRaw)) items = wpCptRaw;
+    }
     if (items.length === 0) continue;
     const routeSeg = safeRouteSegment(slug);
     const label = String(t?.name ?? slug);

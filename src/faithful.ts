@@ -38,8 +38,10 @@ export function splitBodyClasses(pages: FaithfulPage[]) {
   return { common, perPage: sets.map((s) => s.filter((c) => !common.includes(c))) };
 }
 
-const HEADER_SEL = 'header#site-header, [data-elementor-type="header"], header[role="banner"], header.site-header, body > header';
-const FOOTER_SEL = 'footer#site-footer, [data-elementor-type="footer"], footer[role="contentinfo"], footer.site-footer, body > footer';
+const HEADER_SEL =
+  'header#site-header, header#masthead, [data-elementor-type="header"], .et-l--header, header.wp-block-template-part, header[role="banner"], header.site-header, body > header, #masthead';
+const FOOTER_SEL =
+  'footer#site-footer, footer#colophon, [data-elementor-type="footer"], .et-l--footer, footer.wp-block-template-part, footer[role="contentinfo"], footer.site-footer, body > footer, #colophon';
 
 const normHtml = (s: string) => s.replace(/\s+/g, " ").trim();
 
