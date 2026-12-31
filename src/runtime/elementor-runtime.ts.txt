@@ -400,6 +400,43 @@ function initLightboxGlobal(root: ParentNode) {
   });
 }
 
+/* ---------- Hello Elementor mobile menu toggle ---------- */
+
+function initMobileMenu(header: HTMLElement) {
+  const holder = header.querySelector<HTMLElement>(".site-navigation-toggle-holder");
+  const toggle = header.querySelector<HTMLElement>(".site-navigation-toggle");
+  const dropdown = header.querySelector<HTMLElement>(".site-navigation-dropdown");
+  if (!toggle || !dropdown) return;
+
+  const setOpen = (open: boolean) => {
+    holder?.classList.toggle("elementor-active", open);
+    toggle.setAttribute("aria-expanded", String(open));
+    dropdown.setAttribute("aria-hidden", String(!open));
+    if (open) {
+      dropdown.removeAttribute("inert");
+    } else {
+      dropdown.setAttribute("inert", "");
+    }
+  };
+
+  toggle.addEventListener("click", (e) => {
+    e.preventDefault();
+    setOpen(toggle.getAttribute("aria-expanded") !== "true");
+  });
+  toggle.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" || e.key === " ") {
+      e.preventDefault();
+      setOpen(toggle.getAttribute("aria-expanded") !== "true");
+    }
+  });
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && toggle.getAttribute("aria-expanded") === "true") {
+      setOpen(false);
+      toggle.focus();
+    }
+  });
+}
+
 /* ---------- entry point ---------- */
 
 export function initElementorRuntime(root: ParentNode = document) {
@@ -418,5 +455,6 @@ export function initElementorRuntime(root: ParentNode = document) {
   run(".elementor-widget-alert", initAlert);
   run(".elementor-widget-video", initVideoWidget);
   run(".elementor-widget-image-carousel", (w) => { void initCarousel(w).catch((e) => console.error("[e2n] carousel", e)); });
+  run("header.site-header, #site-header", initMobileMenu);
   initLightboxGlobal(root);
 }

@@ -18,6 +18,10 @@ export interface PullOptions extends AuthOptions {
   allowPrivate?: boolean;
   /** Optional explicit page paths/URLs to convert instead of auto-discovery. */
   pages?: string[];
+  /** Non-destructive merge mode: preserve existing user files and only update generated files. */
+  merge?: boolean;
+  /** Generate SSR/ISR-ready Next.js config (no output: "export") with /api/revalidate and .env.example. */
+  ssr?: boolean;
 }
 
 export interface PullResult {
@@ -279,6 +283,8 @@ export async function pullSiteToNextjs(opts: PullOptions): Promise<PullResult> {
     faithful: snap.site,
     files: extraFiles,
     siteUrl: origin,
+    merge: opts.merge,
+    ssr: opts.ssr,
   });
   await writeFile(path.join(outDir, "conversion-report.json"), JSON.stringify(report, null, 2) + "\n");
 

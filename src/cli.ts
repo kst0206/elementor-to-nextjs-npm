@@ -21,15 +21,17 @@ async function main() {
     const out = flagValue(args, "--out") ?? "./output/pulled-site";
     const maxPages = Number(flagValue(args, "--max-pages") ?? 50) || 50;
     const allowPrivate = !args.includes("--no-private");
+    const merge = args.includes("--merge");
+    const ssr = args.includes("--ssr");
     if (!url) {
       console.error("Usage:");
-      console.error("  elementor-to-nextjs pull --url <wp-url> --token <e2n_br_...> [--out <dir>]");
-      console.error("  elementor-to-nextjs pull --url <wp-url> --user <wp-user> --app-password <password> [--out <dir>]");
+      console.error("  elementor-to-nextjs pull --url <wp-url> --token <e2n_br_...> [--out <dir>] [--merge] [--ssr]");
+      console.error("  elementor-to-nextjs pull --url <wp-url> --user <wp-user> --app-password <password> [--out <dir>] [--merge] [--ssr]");
       process.exit(1);
     }
-    const res = await pullSiteToNextjs({ url, token, wpUser, wpAppPassword, outDir: out, maxPages, allowPrivate });
+    const res = await pullSiteToNextjs({ url, token, wpUser, wpAppPassword, outDir: out, maxPages, allowPrivate, merge, ssr });
     console.log(`Pulled ${res.pages.length} page(s), ${res.postsCount} post(s), ${res.menusCount} menu(s) from ${res.origin}`);
-    console.log(`Auth: ${res.authMethod} | Discovery: ${res.discovery} | Output: ${path.resolve(out)}`);
+    console.log(`Auth: ${res.authMethod} | Discovery: ${res.discovery} | Mode: ${ssr ? "SSR/ISR" : "static"}${merge ? " (merge)" : ""} | Output: ${path.resolve(out)}`);
     res.pages.forEach((p) => console.log(`  - /${p.slug === "home" ? "" : p.slug} (${p.title})`));
     if (res.failed.length) console.log(`Skipped ${res.failed.length} page(s).`);
     res.warnings.forEach((w) => console.log("  ! " + w));
