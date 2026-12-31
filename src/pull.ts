@@ -489,6 +489,15 @@ export async function pullSiteToNextjs(opts: PullOptions): Promise<PullResult> {
           bodyClasses: Array.isArray(rendered.bodyClasses) ? rendered.bodyClasses.map(String) : [],
         });
         snap.warnings.push(`Page "${f.slug}" was fetched via authenticated Bridge /rendered API (direct HTML returned ${f.reason}).`);
+      } else if (f.slug === "home") {
+        // Sites without a static front page ("Your latest posts") have no single page_on_front ID.
+        snap.site.pages.push({
+          slug: "home",
+          title: String(verified.manifest?.site?.name || "Home"),
+          html: "",
+          bodyClasses: ["home"],
+        });
+        snap.warnings.push(`No static front page configured for "home"; generated starter home route.`);
       } else {
         stillFailed.push(f);
       }
