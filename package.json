@@ -25,6 +25,10 @@
     "./sync": {
       "types": "./dist/sync.d.ts",
       "import": "./dist/sync.js"
+    },
+    "./wp": {
+      "types": "./dist/wp.d.ts",
+      "import": "./dist/wp.js"
     }
   },
   "bin": {

@@ -4,6 +4,14 @@ import { htmlToJsx } from "./html-to-jsx.js";
 import { syncFromWordPress, computeExportHash, type SyncOptions, type SyncResult } from "./sync.js";
 import { pullSiteToNextjs, type PullOptions, type PullResult } from "./pull.js";
 import { verifyWordPressAuth, type AuthOptions, type VerifiedAuth } from "./auth.js";
+import {
+  createWpClient,
+  type WpClientConfig,
+  type WpPostItem,
+  type WpPostType,
+  type WpTaxonomy,
+  type WpTerm,
+} from "./wp.js";
 import type { Report, SiteInput } from "./types.js";
 
 export {
@@ -18,8 +26,24 @@ export {
   computeExportHash,
   pullSiteToNextjs,
   verifyWordPressAuth,
+  createWpClient,
 };
-export type { Report, SiteInput, ProjectExtras, SyncOptions, SyncResult, PullOptions, PullResult, AuthOptions, VerifiedAuth };
+export type {
+  Report,
+  SiteInput,
+  ProjectExtras,
+  SyncOptions,
+  SyncResult,
+  PullOptions,
+  PullResult,
+  AuthOptions,
+  VerifiedAuth,
+  WpClientConfig,
+  WpPostItem,
+  WpPostType,
+  WpTaxonomy,
+  WpTerm,
+};
 export type { FaithfulPage, FaithfulSite } from "./faithful.js";
 
 /**

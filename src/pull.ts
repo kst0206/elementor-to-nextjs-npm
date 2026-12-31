@@ -6,6 +6,7 @@ import { guardedFetch } from "./net.js";
 import { snapshotSite, type SnapshotInput } from "./snapshot.js";
 import { writeProject } from "./project.js";
 import { newReport } from "./parser.js";
+import { htmlToJsx } from "./html-to-jsx.js";
 
 export interface PullOptions extends AuthOptions {
   /** WordPress site URL (e.g. https://mysite.com or http://elementor-to-nextjs.local). */
@@ -181,16 +182,117 @@ const WP_HELPER_TS = `import siteData from "../data/site.json";
 import kitData from "../data/kit.json";
 import menusData from "../data/menus.json";
 import postsData from "../data/posts.json";
+import typesData from "../data/types.json";
+import taxonomiesData from "../data/taxonomies.json";
 
 export const wpSite = siteData;
 export const wpKit = kitData;
 export const wpMenus = menusData;
 export const wpPosts = postsData;
+export const wpTypes = typesData;
+export const wpTaxonomies = taxonomiesData;
 
 export function getMenuBySlug(slug: string) {
   return (wpMenus as any[]).find((m) => m.slug === slug) ?? null;
 }
+
+export function getPostBySlug(slug: string) {
+  return (wpPosts as any[]).find((p) => p.slug === slug) ?? null;
+}
 `;
+
+function safeRouteSegment(slug: string): string {
+  return slug.toLowerCase().replace(/[^a-z0-9-]/g, "") || "items";
+}
+
+function makeArchivePageTsx(routeSeg: string, title: string, dataImportPath: string, ssr: boolean): string {
+  const revLine = ssr ? `export const revalidate = 60;\n\n` : "";
+  return `import Link from "next/link";
+import type { Metadata } from "next";
+import items from ${JSON.stringify(dataImportPath)};
+
+export const metadata: Metadata = {
+  title: ${JSON.stringify(title)},
+};
+
+${revLine}export default function Page() {
+  const list = Array.isArray(items) ? items : [];
+  return (
+    <main style={{ maxWidth: "1100px", margin: "0 auto", padding: "48px 20px" }}>
+      <h1>${title.replace(/[<>]/g, "")}</h1>
+      <div style={{ display: "grid", gap: "24px", marginTop: "24px" }}>
+        {list.map((item: any) => (
+          <article key={String(item.id ?? item.slug)} style={{ border: "1px solid #e5e7eb", borderRadius: "8px", padding: "20px" }}>
+            <h2 style={{ margin: "0 0 8px" }}>
+              <Link href={\`/${routeSeg}/\${item.slug}/\`}>
+                {typeof item.title === "string" ? item.title : item.title?.rendered ?? item.slug}
+              </Link>
+            </h2>
+            {item.excerpt ? (
+              <p style={{ margin: 0, color: "#4b5563" }}>
+                {typeof item.excerpt === "string" ? item.excerpt : String(item.excerpt?.rendered ?? "").replace(/<[^>]+>/g, "").trim()}
+              </p>
+            ) : null}
+          </article>
+        ))}
+      </div>
+    </main>
+  );
+}
+`;
+}
+
+function makeDetailPageTsx(routeSeg: string, label: string, dataImportPath: string, ssr: boolean): string {
+  const revLine = ssr ? `export const revalidate = 60;\n\n` : "";
+  return `import Link from "next/link";
+import { notFound } from "next/navigation";
+import type { Metadata } from "next";
+import items from ${JSON.stringify(dataImportPath)};
+
+${revLine}function findItem(slug: string) {
+  const list = Array.isArray(items) ? items : [];
+  return list.find((item: any) => item.slug === slug) ?? null;
+}
+
+export async function generateStaticParams() {
+  const list = Array.isArray(items) ? items : [];
+  return list.filter((i: any) => typeof i.slug === "string" && i.slug).map((i: any) => ({ slug: i.slug }));
+}
+
+export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
+  const { slug } = await params;
+  const item = findItem(slug);
+  if (!item) return { title: "Not Found" };
+  return {
+    title: typeof item.title === "string" ? item.title : item.title?.rendered ?? slug,
+  };
+}
+
+export default async function Page({ params }: { params: Promise<{ slug: string }> }) {
+  const { slug } = await params;
+  const item = findItem(slug);
+  if (!item) notFound();
+  const title = typeof item.title === "string" ? item.title : item.title?.rendered ?? slug;
+  const textContent = typeof item.content === "string"
+    ? item.content
+    : String(item.content?.rendered ?? "");
+  const plain = textContent.replace(/<[^>]+>/g, " ").replace(/\\s+/g, " ").trim();
+  return (
+    <main style={{ maxWidth: "820px", margin: "0 auto", padding: "48px 20px" }}>
+      <p><Link href="/${routeSeg}/">← Back to ${label.replace(/[<>]/g, "")}</Link></p>
+      <h1>{title}</h1>
+      {item.date ? <p style={{ color: "#6b7280" }}>{String(item.date).slice(0, 10)}</p> : null}
+      <article style={{ marginTop: "24px", lineHeight: 1.7 }}>
+        <p>{plain}</p>
+      </article>
+    </main>
+  );
+}
+`;
+}
+
+// Keep htmlToJsx imported for future per-post rich JSX rendering.
+void htmlToJsx;
 
 /**
  * Verifies ownership via Bridge token OR WordPress Application Password, then
@@ -254,24 +356,62 @@ export async function pullSiteToNextjs(opts: PullOptions): Promise<PullResult> {
   // Pull full rendered HTML, theme + Elementor CSS, images, and fonts.
   const snap = await snapshotSite(inputs, { policy: { origin, allowPrivate } });
 
-  // Pull structured WordPress data (site metadata, Elementor kit, menus, blog posts)
+  // Pull structured WordPress data (site metadata, Elementor kit, menus, blog posts, CPTs, taxonomies)
   const extraFiles = new Map(snap.files);
   const bridgeExport =
     verified.method === "bridge-token" ? await fetchJsonAuth(`${origin}/wp-json/e2n/v1/export`, verified.headers) : null;
-  const wpPostsRaw = await fetchJsonAuth(
-    `${origin}/wp-json/wp/v2/posts?per_page=100&_fields=id,slug,title,excerpt,content,date,modified,link`,
-    verified.headers,
-  );
+  const bridgePostsRes =
+    verified.method === "bridge-token" ? await fetchJsonAuth(`${origin}/wp-json/e2n/v1/posts?type=post&per_page=100`, verified.headers) : null;
+  const wpPostsRaw = Array.isArray(bridgePostsRes?.items)
+    ? bridgePostsRes.items
+    : await fetchJsonAuth(
+        `${origin}/wp-json/wp/v2/posts?per_page=100&_fields=id,slug,title,excerpt,content,date,modified,link`,
+        verified.headers,
+      );
   const posts = Array.isArray(wpPostsRaw) ? wpPostsRaw : [];
   const menus = Array.isArray(bridgeExport?.menus) ? bridgeExport.menus : [];
   const kit = bridgeExport?.kit ?? { colors: [], fonts: [] };
   const siteInfo = verified.manifest?.site ?? { url: origin + "/", authMethod: verified.method };
 
+  const bridgeTypesRes =
+    verified.method === "bridge-token" ? await fetchJsonAuth(`${origin}/wp-json/e2n/v1/types`, verified.headers) : null;
+  const types: any[] = Array.isArray(bridgeTypesRes?.types) ? bridgeTypesRes.types : [];
+  const bridgeTaxRes =
+    verified.method === "bridge-token" ? await fetchJsonAuth(`${origin}/wp-json/e2n/v1/taxonomies`, verified.headers) : null;
+  const taxonomies: any[] = Array.isArray(bridgeTaxRes?.taxonomies) ? bridgeTaxRes.taxonomies : [];
+
   extraFiles.set("data/site.json", JSON.stringify(siteInfo, null, 2) + "\n");
   extraFiles.set("data/kit.json", JSON.stringify(kit, null, 2) + "\n");
   extraFiles.set("data/menus.json", JSON.stringify(menus, null, 2) + "\n");
   extraFiles.set("data/posts.json", JSON.stringify(posts, null, 2) + "\n");
+  extraFiles.set("data/types.json", JSON.stringify(types, null, 2) + "\n");
+  extraFiles.set("data/taxonomies.json", JSON.stringify(taxonomies, null, 2) + "\n");
   extraFiles.set("lib/wordpress.ts", WP_HELPER_TS);
+
+  // Auto-generate dynamic Next.js App Router blog routes when posts exist.
+  const pageSlugs = new Set(snap.site.pages.map((p) => p.slug));
+  if (posts.length > 0 && !pageSlugs.has("blog")) {
+    extraFiles.set("app/blog/page.tsx", makeArchivePageTsx("blog", "Blog", "../../data/posts.json", !!opts.ssr));
+    extraFiles.set("app/blog/[slug]/page.tsx", makeDetailPageTsx("blog", "Blog", "../../../data/posts.json", !!opts.ssr));
+  }
+
+  // Discover & generate routes for any public custom post types (excluding post/page/internal types).
+  for (const t of types) {
+    const slug = String(t?.slug ?? "");
+    if (!slug || slug === "post" || slug === "page" || pageSlugs.has(slug)) continue;
+    const cptRes = await fetchJsonAuth(
+      `${origin}/wp-json/e2n/v1/posts?type=${encodeURIComponent(slug)}&per_page=100`,
+      verified.headers,
+    );
+    const items = Array.isArray(cptRes?.items) ? cptRes.items : [];
+    if (items.length === 0) continue;
+    const routeSeg = safeRouteSegment(slug);
+    const label = String(t?.name ?? slug);
+    const dataFile = `data/cpt/${routeSeg}.json`;
+    extraFiles.set(dataFile, JSON.stringify(items, null, 2) + "\n");
+    extraFiles.set(`app/${routeSeg}/page.tsx`, makeArchivePageTsx(routeSeg, label, `../../${dataFile}`, !!opts.ssr));
+    extraFiles.set(`app/${routeSeg}/[slug]/page.tsx`, makeDetailPageTsx(routeSeg, label, `../../../${dataFile}`, !!opts.ssr));
+  }
 
   const report = newReport();
   for (const [w, n] of Object.entries(snap.widgets)) report.supported[`exact:${w}`] = n;
