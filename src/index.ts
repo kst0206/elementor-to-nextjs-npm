@@ -24,6 +24,13 @@ import {
   type WpSession,
   type WpUser,
 } from "./session.js";
+import {
+  createWpFormsClient,
+  triggerRevalidate,
+  type PostCommentInput,
+  type SubmitFormInput,
+  type WpComment,
+} from "./forms.js";
 import type { Report, SiteInput } from "./types.js";
 
 export {
@@ -46,6 +53,8 @@ export {
   buildSessionCookie,
   clearSessionCookie,
   readCookieValue,
+  createWpFormsClient,
+  triggerRevalidate,
 };
 export type {
   Report,
@@ -65,6 +74,9 @@ export type {
   WpAuthClientConfig,
   WpSession,
   WpUser,
+  PostCommentInput,
+  SubmitFormInput,
+  WpComment,
 };
 export type { FaithfulPage, FaithfulSite } from "./faithful.js";
 
