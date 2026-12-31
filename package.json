@@ -29,6 +29,10 @@
     "./wp": {
       "types": "./dist/wp.d.ts",
       "import": "./dist/wp.js"
+    },
+    "./session": {
+      "types": "./dist/session.d.ts",
+      "import": "./dist/session.js"
     }
   },
   "bin": {

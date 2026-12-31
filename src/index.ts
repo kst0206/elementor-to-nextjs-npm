@@ -12,6 +12,18 @@ import {
   type WpTaxonomy,
   type WpTerm,
 } from "./wp.js";
+import {
+  buildSessionCookie,
+  clearSessionCookie,
+  createWpAuthClient,
+  hasAnyRole,
+  hasCapability,
+  hasRole,
+  readCookieValue,
+  type WpAuthClientConfig,
+  type WpSession,
+  type WpUser,
+} from "./session.js";
 import type { Report, SiteInput } from "./types.js";
 
 export {
@@ -27,6 +39,13 @@ export {
   pullSiteToNextjs,
   verifyWordPressAuth,
   createWpClient,
+  createWpAuthClient,
+  hasRole,
+  hasAnyRole,
+  hasCapability,
+  buildSessionCookie,
+  clearSessionCookie,
+  readCookieValue,
 };
 export type {
   Report,
@@ -43,6 +62,9 @@ export type {
   WpPostType,
   WpTaxonomy,
   WpTerm,
+  WpAuthClientConfig,
+  WpSession,
+  WpUser,
 };
 export type { FaithfulPage, FaithfulSite } from "./faithful.js";
 
